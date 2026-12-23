@@ -1,0 +1,15 @@
+{
+  "type": "record",
+  "name": "PaymentCompleted",
+  "namespace": "paystream",
+  "fields": [
+    {"name": "event_id", "type": "string"},
+    {"name": "payment_id", "type": "string"},
+    {"name": "payer_id", "type": "string"},
+    {"name": "payee_id", "type": "string"},
+    {"name": "amount_paise", "type": "long"},
+    {"name": "status", "type": "string"},
+    {"name": "reason", "type": ["null", "string"], "default": null},
+    {"name": "event_time_ms", "type": "long"}
+  ]
+}

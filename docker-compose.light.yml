@@ -1,0 +1,46 @@
+# For computers with 8 GB of memory: one real Kafka broker instead of three, and no extra web tools.
+#   docker compose -f docker-compose.yml -f docker-compose.light.yml up --build -d
+
+x-light-env: &light-env
+  KAFKA_BOOTSTRAP: kafka-1:19092
+  REPLICATION: "1"
+
+services:
+  kafka-1:
+    environment:
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS: 10
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_NUM_PARTITIONS: 10
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx400m
+    healthcheck:
+      interval: 20s  # each check starts a Java program, which is heavy on a small CPU
+      timeout: 30s
+      retries: 20
+  schema-registry:
+    depends_on: !override
+      kafka-1: {condition: service_healthy}
+    environment:
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka-1:19092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms64m -Xmx160m
+    healthcheck:
+      retries: 60
+  setup:
+    environment: *light-env
+  api:
+    environment: *light-env
+  outbox-relay:
+    environment: *light-env
+  fraud-engine:
+    environment: *light-env
+  ledger:
+    environment: *light-env
+
+  # Left out unless you add: --profile full
+  kafka-2: {profiles: [full]}
+  kafka-3: {profiles: [full]}
+  kafka-ui: {profiles: [full]}
+  prometheus: {profiles: [full]}

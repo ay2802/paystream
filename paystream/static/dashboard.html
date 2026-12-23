@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayStream live</title>
+<style>
+  :root { --bg:#f5f6f4; --card:#fff; --ink:#1c2321; --dim:#5f6b67; --line:#dde2df; --go:#0f766e; --warn:#a15c07; --stop:#b42318; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#121715; --card:#1b2220; --ink:#e8edeb; --dim:#9aa8a3; --line:#2e3835; --go:#4fc3b5; --warn:#e5a84b; --stop:#f08a80; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:24px 20px 48px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  h1 { font-size:24px; margin:0; } h2 { font-size:16px; margin:0 0 12px; }
+  #link { color:var(--dim); } #link.bad { color:var(--stop); font-weight:600; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin:20px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; min-width:0; }
+  .stats b { display:block; font-size:26px; font-variant-numeric:tabular-nums; line-height:1.25; }
+  .stats span, .dim { color:var(--dim); font-size:13px; }
+  .cols { display:grid; grid-template-columns:2fr 1fr; gap:16px; margin-bottom:16px; }
+  @media (max-width:800px) { .cols { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2,1fr); } .stats b { font-size:21px; } }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th { text-align:left; color:var(--dim); font-weight:500; } th,td { padding:7px 12px 7px 0; border-top:1px solid var(--line); white-space:nowrap; }
+  tr:first-child th { border:0; } .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .SETTLED { color:var(--go); } .IN_REVIEW,.EXPIRED { color:var(--warn); } .DECLINED,.REJECTED { color:var(--stop); }
+  .rule { margin-bottom:10px; font-size:13px; } .rule div { display:flex; justify-content:space-between; }
+  .rule i { display:block; height:6px; border-radius:3px; background:var(--go); margin-top:3px; }
+  button { font:inherit; font-size:13px; padding:4px 10px; border-radius:6px; border:1px solid var(--line); background:none; color:var(--ink); cursor:pointer; margin-right:6px; }
+  button:hover { border-color:var(--ink); } button:disabled { opacity:.5; }
+  svg { width:100%; height:130px; display:block; } polyline { fill:none; stroke:var(--go); stroke-width:2; vector-effect:non-scaling-stroke; }
+</style>
+</head>
+<body><main>
+<header><h1>PayStream live</h1><span id="link">Connecting…</span></header>
+<section class="stats" id="stats"></section>
+<div class="cols">
+  <section class="card"><h2>Payments finished per second</h2><svg id="chart" viewBox="0 0 119 100" preserveAspectRatio="none"><polyline id="line"/></svg><span class="dim" id="peak"></span></section>
+  <section class="card"><h2>Fraud rules triggered</h2><div id="rules"></div></section>
+</div>
+<section class="card" style="margin-bottom:16px"><h2>Waiting for an analyst</h2><div class="scroll"><table id="reviews"></table></div></section>
+<section class="card"><h2>Latest payments</h2><div class="scroll"><table id="recent"></table></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const rupees = p => "₹" + (p / 100).toLocaleString("en-IN", {maximumFractionDigits: 2});
+const words = s => s.toLowerCase().replaceAll("_", " ");
+const history = []; const decided = new Set(); let last = null;
+// textContent everywhere: account names come from outside and must never run as HTML
+function el(tag, text = "", cls = "") { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; }
+function table(target, heads, rows, empty) {
+  if (!rows.length) return target.replaceChildren(el("caption", empty, "dim"));
+  const head = el("tr"); heads.forEach(h => head.append(el("th", h, h === "Amount" || h === "Score" ? "num" : "")));
+  target.replaceChildren(head, ...rows.map(cells => { const tr = el("tr"); tr.append(...cells); return tr; }));
+}
+async function review(id, decision) {
+  decided.add(id); tick();
+  const r = await fetch(`/payments/${id}/review`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({decision})}).catch(() => null);
+  if (!r || (!r.ok && r.status !== 409)) decided.delete(id);
+}
+async function tick() {
+  let s;
+  try { const r = await fetch("/stats"); if (!r.ok) throw 0; s = await r.json(); $("link").textContent = "Live"; $("link").className = ""; }
+  catch { $("link").textContent = "Can't reach the API. Retrying…"; $("link").className = "bad"; last = null; return; }
+  const n = k => s.status[k] || 0;
+  const total = Object.values(s.status).reduce((a, b) => a + b, 0);
+  const stats = [["Payments", total], ["Settled", n("SETTLED")], ["Declined", n("DECLINED")], ["In review", n("IN_REVIEW")],
+    ["In progress", n("PENDING") + n("RESERVED")], ["Outbox waiting", s.outbox_waiting],
+    ["Typical time to settle", s.latency_ms.p50 == null ? "–" : s.latency_ms.p50 + " ms"], ["Money on hold", rupees(Math.round((s.totals.held || 0) / 100) * 100)]];
+  $("stats").replaceChildren(...stats.map(([k, v]) => { const c = el("div", "", "card"); c.append(el("b", v.toLocaleString("en-IN")), el("span", k)); return c; }));
+  const done = total - n("PENDING") - n("RESERVED"), now = performance.now();
+  if (last) { history.push(Math.max(0, (done - last.done) * 1000 / (now - last.now))); if (history.length > 120) history.shift(); }
+  last = {done, now};
+  const top = Math.max(1, ...history);
+  $("line").setAttribute("points", history.map((v, i) => `${i + 120 - history.length},${98 - v / top * 94}`).join(" "));
+  $("peak").textContent = `Last 2 minutes, peak ${top.toFixed(0)} per second`;
+  const most = Math.max(1, ...s.rules.map(r => r.n));
+  $("rules").replaceChildren(...(s.rules.length ? s.rules.map(r => { const d = el("div", "", "rule"), row = el("div"), bar = el("i"); row.append(el("span", words(r.rule)), el("span", r.n)); bar.style.width = r.n / most * 100 + "%"; d.append(row, bar); return d; }) : [el("span", "None yet", "dim")]));
+  table($("reviews"), ["Payer", "Payee", "Amount", "Score", "Why", ""], s.reviews.filter(p => !decided.has(p.id)).map(p => {
+    const td = el("td"); for (const [label, d] of [["Approve", "APPROVE"], ["Decline", "DECLINE"]]) { const b = el("button", label); b.onclick = () => review(p.id, d); td.append(b); }
+    return [el("td", p.payer_id), el("td", p.payee_id), el("td", rupees(p.amount_paise), "num"), el("td", p.score, "num"), el("td", p.reasons.map(words).join(", ")), td];
+  }), "Nothing to review");
+  table($("recent"), ["Payer", "Payee", "Amount", "Status", "Why"], s.recent.map(p => [el("td", p.payer_id), el("td", p.payee_id), el("td", rupees(p.amount_paise), "num"), el("td", words(p.status), p.status), el("td", p.reasons.map(words).join(", "))]), "No payments yet. Start the simulator.");
+}
+(async function loop() { await tick(); setTimeout(loop, 1000); })();
+</script></body></html>

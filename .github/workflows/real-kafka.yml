@@ -1,0 +1,52 @@
+name: Real Kafka test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: paystream
+          POSTGRES_PASSWORD: paystream
+          POSTGRES_DB: paystream_test
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U paystream" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+
+  three-brokers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start 3 Kafka brokers and every service
+        run: docker compose up --build -d
+      - name: Send payments, crash the fraud engine and stop a broker
+        run: |
+          (sleep 20; docker compose kill -s SIGKILL fraud-engine; sleep 3; docker compose start fraud-engine
+           sleep 10; docker compose stop kafka-2) &
+          docker compose exec -T api python -m paystream.simulator --payments 3000 --rate 50 --wait 180
+          wait
+          sleep 10
+      - name: Audit the money and the Kafka topics
+        run: docker compose exec -T api python -m paystream.verify
+      - name: Show logs if something failed
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 150

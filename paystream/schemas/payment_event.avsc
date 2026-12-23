@@ -1,0 +1,17 @@
+{
+  "type": "record",
+  "name": "PaymentEvent",
+  "namespace": "paystream",
+  "doc": "Used by payments.requested and payments.reserved. Amounts are in paise, never floats.",
+  "fields": [
+    {"name": "event_id", "type": "string"},
+    {"name": "payment_id", "type": "string"},
+    {"name": "payer_id", "type": "string"},
+    {"name": "payee_id", "type": "string"},
+    {"name": "amount_paise", "type": "long"},
+    {"name": "device_id", "type": "string"},
+    {"name": "lat", "type": "double"},
+    {"name": "lon", "type": "double"},
+    {"name": "event_time_ms", "type": "long"}
+  ]
+}

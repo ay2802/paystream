@@ -1,0 +1,15 @@
+{
+  "type": "record",
+  "name": "FraudDecision",
+  "namespace": "paystream",
+  "fields": [
+    {"name": "event_id", "type": "string"},
+    {"name": "payment_id", "type": "string"},
+    {"name": "payer_id", "type": "string"},
+    {"name": "decision", "type": {"type": "enum", "name": "Decision", "symbols": ["APPROVE", "REVIEW", "DECLINE"]}},
+    {"name": "score", "type": "int"},
+    {"name": "reasons", "type": {"type": "array", "items": "string"}},
+    {"name": "decided_by", "type": "string", "default": "ENGINE"},
+    {"name": "event_time_ms", "type": "long"}
+  ]
+}
