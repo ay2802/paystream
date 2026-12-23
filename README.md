@@ -1,6 +1,6 @@
 # PayStream
 
-[![Real Kafka test](https://github.com/ay2802/paystream/actions/workflows/real-kafka.yml/badge.svg)](https://github.com/ay2802/paystream/actions/workflows/real-kafka.yml)
+[![Real Kafka test](https://github.com/ayushyadavvv/paystream/actions/workflows/real-kafka.yml/badge.svg)](https://github.com/ayushyadavvv/paystream/actions/workflows/real-kafka.yml)
 
 An event-driven payment platform with real-time fraud detection, written in Python on Apache Kafka.
 
