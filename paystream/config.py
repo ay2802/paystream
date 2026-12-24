@@ -9,6 +9,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://paystream:paystream@local
 INSTANCE_ID = os.getenv("INSTANCE_ID", socket.gethostname())
 METRICS_PORT = int(os.getenv("METRICS_PORT", "0"))  # 0 = metrics off
 
+ACCOUNTS = int(os.getenv("ACCOUNTS", "200"))
 PARTITIONS = int(os.getenv("PARTITIONS", "4"))
 REPLICATION = int(os.getenv("REPLICATION", "3"))
 

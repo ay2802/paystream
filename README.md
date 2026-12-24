@@ -29,6 +29,20 @@ Every push starts 3 real Kafka brokers on GitHub Actions, sends 3,000 payments, 
 a broker midway, then checks that no money was lost and that Kafka holds one fraud decision per payment.
 Open the **Actions** tab to see it, or press **Run workflow** there to start it yourself.
 
+### Tested with 10 lakh (1 million) payments
+
+[One run](https://github.com/ayushyadavvv/paystream/actions/runs/51625198240) on a single 4-core GitHub Actions
+machine, with 3 Kafka brokers, the fraud engine killed partway and a broker stopped for 90 seconds:
+
+| Measure | Result |
+|---|---|
+| Payments | 1,000,000 |
+| Time | 78.4 minutes (213 payments per second) |
+| Time per payment (p50 / p95 / p99) | 6.5s / 36.4s / 38.1s, including queueing |
+| Money checks | all 8 passed |
+
+The money and the fraud are simulated. Run it yourself from **Actions → Million payment load test**.
+
 ## Run it
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) with about 4 GB of memory

@@ -1,0 +1,59 @@
+name: Million payment load test
+
+on:
+  workflow_dispatch:
+    inputs:
+      payments:
+        description: Number of payments
+        default: "1000000"
+  push:
+    branches: [load-test]
+
+permissions:
+  contents: read
+
+env:
+  COMPOSE_FILE: docker-compose.yml:docker-compose.load.yml
+  PAYMENTS: ${{ inputs.payments || '1000000' }}
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start 3 Kafka brokers and every service
+        run: docker compose up --build -d
+      - name: Send the payments, crash the fraud engine and take a broker away midway
+        run: |
+          count() { docker compose exec -T postgres psql -U paystream -tAc "SELECT count(*) FROM payments" 2>/dev/null || echo 0; }
+          until_sent() { until [ "$(count)" -ge "$1" ]; do sleep 10; done; }
+          (until_sent $((PAYMENTS * 3 / 10)); echo "killing the fraud engine"
+           docker compose kill -s SIGKILL fraud-engine; sleep 5; docker compose start fraud-engine
+           until_sent $((PAYMENTS / 2)); echo "stopping broker kafka-2"
+           docker compose stop kafka-2; sleep 90; docker compose start kafka-2) &
+          chaos=$!
+          docker compose exec -T -e GITHUB_STEP_SUMMARY=/tmp/summary.md api \
+            python -m paystream.loadtest --payments "$PAYMENTS" --max-backlog 2000 --stall 300
+          wait $chaos
+      - name: Audit the money and the Kafka topics
+        run: |
+          set -o pipefail
+          docker compose exec -T api python -m paystream.verify | tee audit.txt
+      - name: Publish the report
+        if: always()
+        run: |
+          docker compose exec -T api cat /tmp/summary.md > report.md || true
+          if [ -f audit.txt ]; then { echo; echo "## Money audit"; echo '```'; cat audit.txt; echo '```'; } >> report.md; fi
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          cat report.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-test-report
+          path: report.md
+      - name: Show logs if something failed
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 150
