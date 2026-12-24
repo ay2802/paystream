@@ -20,11 +20,12 @@ CHECKS = {
         "AND NOT EXISTS (SELECT 1 FROM ledger_entries l WHERE l.payment_id = p.id)",
     "only settled payments moved money": "SELECT count(DISTINCT p.id) FROM payments p "
         "JOIN ledger_entries l ON l.payment_id = p.id WHERE p.status <> 'SETTLED'",
-    "balances match the ledger": "SELECT count(*) FROM accounts a WHERE balance_paise <> %(opening)s + coalesce("
-        "(SELECT sum(amount_paise) FROM ledger_entries l WHERE l.account_id = a.id), 0)",
-    "holds match open payments": "SELECT count(*) FROM accounts a WHERE held_paise <> coalesce("
-        "(SELECT sum(amount_paise) FROM payments p WHERE p.payer_id = a.id "
-        "AND p.status IN ('RESERVED', 'IN_REVIEW')), 0)",
+    "balances match the ledger": "SELECT count(*) FROM accounts a LEFT JOIN (SELECT account_id, sum(amount_paise) "
+        "AS moved FROM ledger_entries GROUP BY account_id) l ON l.account_id = a.id "
+        "WHERE a.balance_paise <> %(opening)s + coalesce(l.moved, 0)",
+    "holds match open payments": "SELECT count(*) FROM accounts a LEFT JOIN (SELECT payer_id, sum(amount_paise) "
+        "AS open FROM payments WHERE status IN ('RESERVED', 'IN_REVIEW') GROUP BY payer_id) p ON p.payer_id = a.id "
+        "WHERE a.held_paise <> coalesce(p.open, 0)",
     "no payment is stuck": "SELECT count(*) FROM payments WHERE status IN ('PENDING', 'RESERVED')",
     "all events were published": "SELECT count(*) FROM outbox WHERE published_at IS NULL",
 }

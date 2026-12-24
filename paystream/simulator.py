@@ -28,11 +28,11 @@ class Customer:
         self.clock = int(time.time() * 1000)
 
 
-def traffic(total: int, rng: random.Random, fraud_rate: float):
+def traffic(total: int, rng: random.Random, fraud_rate: float, numbers: range = range(200)):
     """Yields (label, payment). The label is the truth; the system never sees it."""
-    customers = [Customer(i, rng) for i in range(200)]
+    customers = [Customer(i, rng) for i in numbers]
     # Few customers per run, so that each builds up enough history to be judged
-    active = rng.sample(customers, max(5, min(200, total // 25)))
+    active = rng.sample(customers, max(5, min(len(customers), total // 25)))
     turn = 0
 
     def pay(c, label, gap, amount=None, device=None, place=None):

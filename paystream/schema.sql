@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS payments (
     UNIQUE (payer_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS payments_open ON payments (updated_at) WHERE status IN ('RESERVED', 'IN_REVIEW');
+CREATE INDEX IF NOT EXISTS payments_unfinished ON payments (id) WHERE status IN ('PENDING', 'RESERVED');
 CREATE INDEX IF NOT EXISTS payments_recent ON payments (created_at DESC);
 
 -- Double-entry ledger: every settled payment has one debit and one credit that sum to zero.

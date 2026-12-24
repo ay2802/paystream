@@ -1,0 +1,26 @@
+# Settings for the million-payment load test. Use on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.load.yml up --build -d
+# Needs about 12 GB of memory for Docker.
+
+x-load-env: &load-env
+  PARTITIONS: "12"  # how many workers can share a topic
+  ACCOUNTS: "10000"
+  HOLD_TIMEOUT_SECONDS: "900"  # a hold must not expire just because the test is queueing work
+
+services:
+  postgres:
+    command: postgres -c shared_buffers=1GB -c max_wal_size=4GB -c checkpoint_timeout=15min
+    shm_size: 1gb
+  setup:
+    environment: *load-env
+  api:
+    command: uvicorn paystream.api:app --host 0.0.0.0 --port 8000 --workers 4 --no-access-log
+    environment: *load-env
+  outbox-relay:
+    environment: *load-env
+  fraud-engine:
+    environment: *load-env
+    deploy: {replicas: 2}
+  ledger:
+    environment: *load-env
+    deploy: {replicas: 4}
